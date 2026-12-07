@@ -13,9 +13,10 @@
 | 平台 | 文件 | 说明 |
 |---|---|---|
 | Windows x64 | `DiceMiniGame-v1.0.0-Win64.zip` | 解压后运行 `DiceMiniGame.exe` |
-| Android ARM64 | `DiceMiniGame-v1.0.0-Android.zip` | 解压后安装里面的 APK（Android 7.0+，允许未知来源）；自签名证书，仅供侧载 |
+| Android ARM64 | `DiceMiniGame-v1.0.0-arm64.apk` | 可直接安装；Android 8.0+，自签名，仅供侧载 |
+| Android ARM64（完整包） | `DiceMiniGame-v1.0.0-Android.zip` | 内含同一 APK 及安装辅助文件 |
 
-每个压缩包都有对应的 `.sha256` 校验文件。iOS 需要 macOS、Xcode 与 Apple 开发者签名；Linux 需要 Linux 主机或 UE 的 Linux 交叉编译工具链，当前环境均未提供，因此没有对应安装包。
+发行包和独立 Android APK 都有对应的 `.sha256` 校验文件。安装 Android 新版前，请卸载此前使用 OBB 的旧 APK。iOS 需要 macOS、Xcode 与 Apple 开发者签名；Linux 需要 Linux 主机或 UE 的 Linux 交叉编译工具链，当前环境均未提供，因此没有对应安装包。
 
 ## 桌面发行包
 
