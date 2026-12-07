@@ -1,32 +1,87 @@
-"""Build one host-native UE Shipping archive; never publish build intermediates."""
+"""Build one UE Shipping package for a supported platform; never publish build intermediates."""
 import argparse
 import hashlib
+import os
 import platform
-from pathlib import Path
 import re
 import shutil
 import subprocess
 import tempfile
+from pathlib import Path
+
+TARGETS = {
+    ('Windows', 'auto'): (['Win64'], 'zip'),
+    ('Darwin', 'auto'): (['Mac'], 'gztar'),
+    ('Linux', 'auto'): (['Linux'], 'gztar'),
+    ('Windows', 'android'): (['Android'], 'zip'),
+    ('Linux', 'android'): (['Android'], 'zip'),
+    ('Darwin', 'android'): (['Android'], 'zip'),
+}
+
+
+def find_tools(android_home):
+    """Locate zipalign/apksigner from the build-tools revision that UE expects."""
+    builds = sorted((android_home / 'build-tools').glob('*'), reverse=True) if (android_home / 'build-tools').is_dir() else []
+    if not builds:
+        return None, None
+    tools = builds[0]
+    return tools / ('zipalign.exe' if os.name == 'nt' else 'zipalign'), tools / ('apksigner.bat' if os.name == 'nt' else 'apksigner')
+
+
+def sign_apk(apk, android_home, java_home):
+    align, signer = find_tools(android_home)
+    if not align or not signer:
+        raise SystemExit('Android build-tools not found in ' + str(android_home))
+    signing = Path(os.environ.get('DICE_ANDROID_SIGNING', 'Z:/DiceToolchains/android-signing'))
+    keystore = signing / 'release.keystore'
+    password_file = signing / 'password.txt'
+    if not keystore.is_file():
+        signing.mkdir(parents=True, exist_ok=True)
+        password = hashlib.sha256(os.urandom(32)).hexdigest()[:24]
+        keytool = (java_home / 'bin' / 'keytool.exe') if java_home and (java_home / 'bin' / 'keytool.exe').is_file() else Path('keytool')
+        subprocess.run([str(keytool), '-genkeypair', '-keystore', str(keystore), '-alias', 'diceminigame', '-keyalg', 'RSA',
+                        '-keysize', '2048', '-validity', '10000', '-storepass', password, '-keypass', password,
+                        '-dname', 'CN=DiceMiniGame, O=DiceMiniGame'], check=True)
+        password_file.write_text(password, encoding='ascii')
+    aligned = apk.with_name('aligned-' + apk.name)
+    subprocess.run([str(align), '-f', '-p', '4', str(apk), str(aligned)], check=True)
+    subprocess.run([str(signer), 'sign', '--ks', str(keystore), '--ks-key-alias', 'diceminigame',
+                    '--ks-pass', 'file:' + str(password_file), '--key-pass', 'file:' + str(password_file),
+                    '--out', str(apk), str(aligned)], check=True)
+    aligned.unlink()
+    subprocess.run([str(signer), 'verify', '--print-certs', str(apk)], check=True, stdout=subprocess.DEVNULL)
 
 
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--engine', required=True, type=Path)
     parser.add_argument('--version', required=True)
+    parser.add_argument('--platform', default='auto', choices=['auto', 'android'])
     args = parser.parse_args()
     if not re.fullmatch(r'v[0-9]+\.[0-9]+\.[0-9]+', args.version):
         parser.error('expected a version such as v1.0.0')
-    target = {'Windows': 'Win64', 'Darwin': 'Mac', 'Linux': 'Linux'}[platform.system()]
+    platforms, format = TARGETS[(platform.system(), args.platform)]
     root = Path(__file__).resolve().parents[1]
     output = root / 'Artifacts'
     output.mkdir(exist_ok=True)
-    uat = args.engine.resolve() / 'Engine/Build/BatchFiles' / ('RunUAT.bat' if target == 'Win64' else 'RunUAT.sh')
+    host = {'Windows': 'Win64', 'Linux': 'Linux', 'Darwin': 'Mac'}[platform.system()]
+    uat = args.engine.resolve() / 'Engine/Build/BatchFiles' / ('RunUAT.bat' if host == 'Win64' else 'RunUAT.sh')
+    android_home = Path(os.environ.get('ANDROID_HOME', 'Z:/DiceToolchains/android-sdk'))
     with tempfile.TemporaryDirectory(dir=output) as stage:
-        subprocess.run([str(uat), 'BuildCookRun', '-project=' + str(root / 'DiceMiniGame.uproject'),
-                        '-platform=' + target, '-clientconfig=Shipping', '-build', '-cook', '-stage',
-                        '-pak', '-iostore', '-archive', '-archivedirectory=' + stage, '-nodebuginfo', '-unattended', '-nop4'], check=True)
-        archive = Path(shutil.make_archive(str(output / ('DiceMiniGame-' + args.version + '-' + target)),
-                                           'zip' if target == 'Win64' else 'gztar', stage))
+        cmd = [str(uat), 'BuildCookRun', '-project=' + str(root / 'DiceMiniGame.uproject'),
+               '-platform=' + '+'.join(platforms), '-clientconfig=Shipping', '-build', '-cook', '-stage',
+               '-pak', '-iostore', '-archive', '-archivedirectory=' + stage, '-nodebuginfo', '-unattended', '-nop4']
+        if args.platform == 'android':
+            cmd += ['-cookflavor=ASTC', '-package']
+        subprocess.run(cmd, check=True)
+        if args.platform == 'android':
+            apks = list(Path(stage).rglob('*.apk'))
+            if not apks:
+                raise SystemExit('no APK produced')
+            for apk in apks:
+                sign_apk(apk, android_home, Path(os.environ['JAVA_HOME']) if 'JAVA_HOME' in os.environ else None)
+        suffix = 'Android' if args.platform == 'android' else platforms[0]
+        archive = Path(shutil.make_archive(str(output / ('DiceMiniGame-' + args.version + '-' + suffix)), format, stage))
     digest = hashlib.sha256()
     with archive.open('rb') as f:
         for block in iter(lambda: f.read(1024 * 1024), b''):
