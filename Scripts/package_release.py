@@ -34,7 +34,8 @@ def sign_apk(apk, android_home, java_home):
         raise SystemExit('Android build-tools not found in ' + str(android_home))
     signing = Path(os.environ.get('DICE_ANDROID_SIGNING', 'Z:/DiceToolchains/android-signing'))
     keystore = signing / 'release.keystore'
-    password_file = signing / 'password.txt'
+    keystore_password = signing / 'keystore-password.txt'
+    key_password = signing / 'key-password.txt'
     if not keystore.is_file():
         signing.mkdir(parents=True, exist_ok=True)
         password = hashlib.sha256(os.urandom(32)).hexdigest()[:24]
@@ -42,11 +43,12 @@ def sign_apk(apk, android_home, java_home):
         subprocess.run([str(keytool), '-genkeypair', '-keystore', str(keystore), '-alias', 'diceminigame', '-keyalg', 'RSA',
                         '-keysize', '2048', '-validity', '10000', '-storepass', password, '-keypass', password,
                         '-dname', 'CN=DiceMiniGame, O=DiceMiniGame'], check=True)
-        password_file.write_text(password, encoding='ascii')
+        keystore_password.write_text(password + '\n', encoding='ascii')
+        key_password.write_text(password + '\n', encoding='ascii')
     aligned = apk.with_name('aligned-' + apk.name)
     subprocess.run([str(align), '-f', '-p', '4', str(apk), str(aligned)], check=True)
     subprocess.run([str(signer), 'sign', '--ks', str(keystore), '--ks-key-alias', 'diceminigame',
-                    '--ks-pass', 'file:' + str(password_file), '--key-pass', 'file:' + str(password_file),
+                    '--ks-pass', 'file:' + str(keystore_password), '--key-pass', 'file:' + str(key_password),
                     '--out', str(apk), str(aligned)], check=True)
     aligned.unlink()
     subprocess.run([str(signer), 'verify', '--print-certs', str(apk)], check=True, stdout=subprocess.DEVNULL)
