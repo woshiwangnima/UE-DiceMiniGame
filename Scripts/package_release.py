@@ -74,7 +74,7 @@ def main():
                '-platform=' + '+'.join(platforms), '-clientconfig=Shipping', '-build', '-cook', '-stage',
                '-pak', '-iostore', '-archive', '-archivedirectory=' + stage, '-nodebuginfo', '-unattended', '-nop4']
         if args.platform == 'android':
-            cmd += ['-cookflavor=ASTC', '-package']
+            cmd += ['-distribution', '-cookflavor=ASTC', '-package']
         subprocess.run(cmd, check=True)
         if args.platform == 'android':
             apks = list(Path(stage).rglob('*.apk'))
