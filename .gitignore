@@ -1,0 +1,38 @@
+# UE creates these for projects and source plugins.
+Binaries/
+DerivedDataCache/
+Intermediate/
+Saved/
+/Artifacts/
+/Dist/
+/Packaged/
+# Keep Build/ and Plugins/ source, icons and platform resources.
+
+# Generated IDE projects and machine-local settings
+.vs/
+.vscode/
+.idea/
+*.sln
+*.slnx
+*.vcxproj*
+*.VC.db
+*.suo
+*.opensdf
+*.sdf
+*.code-workspace
+*.xcworkspace/
+*.xcodeproj/
+/Config/DefaultEditorPerProjectUserSettings.ini
+/.ignore
+/.mcp.json
+/.cursor/
+/.codex/
+/.gemini/
+.env
+.env.*
+*.pfx
+*.p12
+*.mobileprovision
+.DS_Store
+Thumbs.db
+__pycache__/
